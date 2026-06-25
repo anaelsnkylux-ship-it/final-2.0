@@ -2,44 +2,13 @@
 <html lang="es">
 <head>
     <meta charset="UTF-8">
-    <title>Visor de la Puerta 3D con TypeScript</title>
+    <title>Visor de la Puerta 3D Perfecto</title>
     <style>
-        body { 
-            background: #1a1a1a; 
-            color: white; 
-            font-family: sans-serif; 
-            text-align: center; 
-            margin: 0; 
-            padding: 0; 
-            overflow: hidden; 
-        }
-        .interfaz { 
-            position: absolute; 
-            top: 20px; 
-            left: 50%; 
-            transform: translateX(-50%); 
-            z-index: 10; 
-            background: rgba(42, 42, 42, 0.85); 
-            padding: 15px 25px; 
-            border-radius: 8px; 
-            box-shadow: 0 0 15px rgba(0,0,0,0.5); 
-            backdrop-filter: blur(5px);
-        }
-        input[type=range] { 
-            width: 200px; 
-            cursor: pointer; 
-            vertical-align: middle; 
-        }
-        #canvas3d { 
-            width: 100vw; 
-            height: 100vh; 
-            display: block; 
-        }
-        .instrucciones { 
-            font-size: 12px; 
-            color: #aaa; 
-            margin-top: 5px; 
-        }
+        body { background: #1a1a1a; color: white; font-family: sans-serif; text-align: center; margin: 0; padding: 0; overflow: hidden; }
+        .interfaz { position: absolute; top: 20px; left: 50%; transform: translateX(-50%); z-index: 10; background: rgba(42, 42, 42, 0.85); padding: 15px 25px; border-radius: 8px; box-shadow: 0 0 15px rgba(0,0,0,0.5); backdrop-filter: blur(5px); }
+        input[type=range] { width: 200px; cursor: pointer; vertical-align: middle; }
+        #canvas3d { width: 100vw; height: 100vh; display: block; }
+        .instrucciones { font-size: 12px; color: #aaa; margin-top: 5px; }
     </style>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
@@ -56,6 +25,123 @@
 
     <div id="canvas3d"></div>
 
-    <script src="puerta.js"></script>
+    <script>
+        // --- 1. CONFIGURACIÓN DE LA ESCENA, CÁMARA Y RENDERIZADOR ---
+        const contenedor = document.getElementById('canvas3d');
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x1a1a1a);
+
+        const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+        // Posicionamos la cámara en diagonal elevada para apreciar perfectamente el volumen 3D
+        camera.position.set(-2, 4, 5);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true; // Activamos sombras para ganar realismo
+        contenedor.appendChild(renderer.domElement);
+
+        // Controles de órbita para mover la cámara libremente con el mouse
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+        controls.target.set(-1.6, 1.4, -0.9); // Apuntamos al centro de la puerta
+
+        // --- 2. ILUMINACIÓN ---
+        const lightAmbiente = new THREE.AmbientLight(0xffffff, 0.6);
+        scene.add(lightAmbiente);
+
+        const lightDirecta = new THREE.DirectionalLight(0xffffff, 0.8);
+        lightDirecta.position.set(5, 10, 7);
+        lightDirecta.castShadow = true;
+        scene.add(lightDirecta);
+
+        // --- 3. MATERIALES ---
+        const materialMarco = new THREE.MeshStandardMaterial({ color: 0x3c3ca8, roughness: 0.4, metalness: 0.1 });
+        const materialPuerta = new THREE.MeshStandardMaterial({ color: 0x32c832, roughness: 0.3, metalness: 0.1 });
+        const materialSuelo = new THREE.MeshStandardMaterial({ color: 0x252525, roughness: 0.8 });
+
+        // Suelo de referencia
+        const sueloGeo = new THREE.PlaneGeometry(20, 20);
+        const suelo = new THREE.Mesh(sueloGeo, materialSuelo);
+        suelo.rotation.x = -Math.PI / 2;
+        suelo.position.y = -1.18; // Nivel base inferior de los postes
+        suelo.receiveShadow = true;
+        scene.add(suelo);
+
+        // --- 4. CREACIÓN DEL MARCO (POSTES AZULES) ---
+        // Basado en tus dimensiones del archivo de Blender:
+        // Poste Izquierdo
+        const marcoIzqGeo = new THREE.BoxGeometry(0.4002, 4.0, 0.4); // Diferencia de X y Y reales
+        const marcoIzq = new THREE.Mesh(marcoIzqGeo, materialMarco);
+        // Centrado en su coordenada promedio real del archivo
+        marcoIzq.position.set(-2.63037, 1.98968, -0.97146);
+        marcoIzq.castShadow = true;
+        marcoIzq.receiveShadow = true;
+        scene.add(marcoIzq);
+
+        // Poste Derecho
+        const marcoDerGeo = new THREE.BoxGeometry(0.4, 4.0, 0.4);
+        const marcoDer = new THREE.Mesh(marcoDerGeo, materialMarco);
+        marcoDer.position.set(-0.65849, 2.00216, -0.96912);
+        marcoDer.castShadow = true;
+        marcoDer.receiveShadow = true;
+        scene.add(marcoDer);
+
+        // --- 5. CREACIÓN DE LA PUERTA VERDE ANIMADA (CON GRUPO PIVOTE) ---
+        // Para que la puerta gire sobre su bisagra en 3D, la metemos dentro de un "Grupo Pivot"
+        // Colocamos el grupo exactamente en las coordenadas de la bisagra interna derecha
+        const bisagraX = -0.858492;
+        const bisagraY = 2.0; // Altura centrada aproximada de los postes
+        const bisagraZ = -0.769117;
+
+        const pivotePuerta = new THREE.Group();
+        pivotePuerta.position.set(bisagraX, bisagraY, bisagraZ);
+        scene.add(pivotePuerta);
+
+        // Calculamos el ancho exacto del hueco igual que en tu canvas 2D
+        const topeIzquierdoX = -2.43027;
+        const anchoPuertaReal = bisagraX - topeIzquierdoX; 
+        const altoPuertaReal = 3.8; // Alto estándar basado en tus proporciones
+        const grosorPuertaReal = 0.15;
+
+        const puertaGeo = new THREE.BoxGeometry(anchoPuertaReal, altoPuertaReal, grosorPuertaReal);
+        const puertaMesh = new THREE.Mesh(puertaGeo, materialPuerta);
+
+        // Desplazamos la malla geométrica INTERNAMENTE la mitad de su tamaño hacia la izquierda (-X) 
+        // y hacia atrás (-Z) para que el borde exterior coincida exactamente con el centro del pivote (0,0,0)
+        puertaMesh.position.set(-anchoPuertaReal / 2, -0.01, -grosorPuertaReal / 2);
+        puertaMesh.castShadow = true;
+        puertaMesh.receiveShadow = true;
+        
+        // Añadimos la puerta al pivote
+        pivotePuerta.add(puertaMesh);
+
+        // --- 6. LOGICA DE INTERACCIÓN Y ÁNGULO ---
+        const slider = document.getElementById('angulo');
+        const valAngulo = document.getElementById('valAngulo');
+
+        slider.addEventListener('input', (e) => {
+            const grados = parseFloat(e.target.value);
+            valAngulo.textContent = grados;
+            // Convertimos a radianes e invertimos el giro para que abra hacia enfrente en el plano horizontal (Eje Y en 3D)
+            pivotePuerta.rotation.y = (grados * Math.PI) / 180;
+        });
+
+        // --- 7. BUCLE DE RENDERIZADO ---
+        function animate() {
+            requestAnimationFrame(animate);
+            controls.update(); // Actualiza la amortiguación del mouse
+            renderer.render(scene, camera);
+        }
+
+        // Ajustar el tamaño si se cambia el tamaño de la ventana del navegador
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        animate();
+    </script>
 </body>
 </html>
